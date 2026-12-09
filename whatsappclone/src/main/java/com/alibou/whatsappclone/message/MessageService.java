@@ -7,6 +7,8 @@ import com.alibou.whatsappclone.file.FileUtils;
 import com.alibou.whatsappclone.notification.Notification;
 import com.alibou.whatsappclone.notification.NotificationService;
 import com.alibou.whatsappclone.notification.NotificationType;
+import com.alibou.whatsappclone.reminder.MessageReminder;
+import com.alibou.whatsappclone.reminder.MessageReminderRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -25,7 +28,9 @@ public class MessageService {
     private final MessageMapper mapper;
     private final NotificationService notificationService;
     private final FileService fileService;
+    private final MessageReminderRepository reminderRepository;
 
+    @Transactional
     public void saveMessage(MessageRequest messageRequest) {
         Chat chat = chatRepository.findById(messageRequest.getChatId())
                 .orElseThrow(() -> new EntityNotFoundException("Chat not found"));
@@ -37,8 +42,38 @@ public class MessageService {
         message.setReceiverId(messageRequest.getReceiverId());
         message.setType(messageRequest.getType());
         message.setState(MessageState.SENT);
+        message.setPriority(messageRequest.isPriority());
 
-        messageRepository.save(message);
+        if (messageRequest.isPriority()) {
+            int interval = (messageRequest.getReminderIntervalMinutes() != null && messageRequest.getReminderIntervalMinutes() > 0)
+                    ? Math.min(messageRequest.getReminderIntervalMinutes(), 1440)
+                    : 30;
+            int maxRepeats = (messageRequest.getReminderMaxRepeats() != null && messageRequest.getReminderMaxRepeats() > 0)
+                    ? Math.min(messageRequest.getReminderMaxRepeats(), 20)
+                    : 5;
+
+            message.setReminderIntervalMinutes(interval);
+            message.setReminderMaxRepeats(maxRepeats);
+            messageRepository.save(message);
+
+            MessageReminder reminder = MessageReminder.builder()
+                    .messageId(message.getId())
+                    .senderId(message.getSenderId())
+                    .receiverId(message.getReceiverId())
+                    .chatId(chat.getId())
+                    .intervalMinutes(interval)
+                    .remainingRepeats(maxRepeats)
+                    .totalIterationsSent(0)
+                    .nextRunAt(LocalDateTime.now().plusMinutes(interval))
+                    .active(true)
+                    .build();
+
+            reminderRepository.save(reminder);
+        } else {
+            message.setReminderIntervalMinutes(null);
+            message.setReminderMaxRepeats(null);
+            messageRepository.save(message);
+        }
 
         Notification notification = Notification.builder()
                 .chatId(chat.getId())
@@ -48,6 +83,7 @@ public class MessageService {
                 .receiverId(messageRequest.getReceiverId())
                 .type(NotificationType.MESSAGE)
                 .chatName(chat.getTargetChatName(message.getSenderId()))
+                .isPriority(message.isPriority())
                 .build();
 
         notificationService.sendNotification(messageRequest.getReceiverId(), notification);
@@ -67,6 +103,7 @@ public class MessageService {
         final String recipientId = getRecipientId(chat, authentication);
 
         messageRepository.setMessagesToSeenByChatId(chatId, MessageState.SEEN);
+        reminderRepository.deactivateAllForChatAndReceiver(chatId, authentication.getName());
 
         Notification notification = Notification.builder()
                 .chatId(chat.getId())

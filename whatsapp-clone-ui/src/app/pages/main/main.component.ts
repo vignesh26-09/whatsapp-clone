@@ -33,6 +33,11 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
   socketClient: any = null;
   messageContent: string = '';
   showEmojis = false;
+  isPriorityMessage: boolean = false;
+  reminderIntervalMinutes: number = 30;
+  reminderMaxRepeats: number = 5;
+  showPriorityOptions: boolean = false;
+  priorityChatIds: Array<string> = [];
   @ViewChild('scrollableDiv') scrollableDiv!: ElementRef<HTMLDivElement>;
   private notificationSubscription: any;
 
@@ -62,6 +67,7 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   chatSelected(chatResponse: ChatResponse) {
     this.selectedChat = chatResponse;
+    this.clearPriorityChat(chatResponse.id);
     this.getAllChatMessages(chatResponse.id as string);
     this.setMessagesToSeen();
     this.selectedChat.unreadCount = 0;
@@ -79,6 +85,9 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
         receiverId: this.getReceiverId(),
         content: this.messageContent,
         type: 'TEXT',
+        isPriority: this.isPriorityMessage,
+        reminderIntervalMinutes: this.isPriorityMessage ? this.reminderIntervalMinutes : undefined,
+        reminderMaxRepeats: this.isPriorityMessage ? this.reminderMaxRepeats : undefined,
       };
       this.messageService.saveMessage({
         body: messageRequest
@@ -90,12 +99,17 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
             content: this.messageContent,
             type: 'TEXT',
             state: 'SENT',
+            isPriority: this.isPriorityMessage,
+            reminderIntervalMinutes: this.isPriorityMessage ? this.reminderIntervalMinutes : undefined,
+            reminderMaxRepeats: this.isPriorityMessage ? this.reminderMaxRepeats : undefined,
             createdAt: new Date().toString()
           };
           this.selectedChat.lastMessage = this.messageContent;
           this.chatMessages.push(message);
           this.messageContent = '';
           this.showEmojis = false;
+          this.isPriorityMessage = false;
+          this.showPriorityOptions = false;
         }
       });
     }
@@ -159,6 +173,7 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   private setMessagesToSeen() {
+    this.clearPriorityChat(this.selectedChat.id);
     this.messageService.setMessageToSeen({
       'chat-id': this.selectedChat.id as string
     }).subscribe({
@@ -218,6 +233,7 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
             content: notification.content,
             type: notification.messageType,
             media: notification.media,
+            isPriority: notification.isPriority,
             createdAt: new Date().toString()
           };
           if (notification.type === 'IMAGE') {
@@ -230,18 +246,34 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
         case 'SEEN':
           this.chatMessages.forEach(m => m.state = 'SEEN');
           break;
+        case 'PRIORITY_REMINDER':
+          if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+            this.setMessagesToSeen();
+          } else {
+            this.selectedChat.lastMessage = notification.content;
+            this.markPriorityChat(notification.chatId);
+          }
+          break;
       }
     } else {
+      if (notification.type === 'PRIORITY_REMINDER' || (notification.type === 'MESSAGE' && notification.isPriority)) {
+        this.markPriorityChat(notification.chatId);
+      }
       const destChat = this.chats.find(c => c.id === notification.chatId);
       if (destChat && notification.type !== 'SEEN') {
         if (notification.type === 'MESSAGE') {
           destChat.lastMessage = notification.content;
+          destChat.unreadCount = (destChat.unreadCount ?? 0) + 1;
+        } else if (notification.type === 'PRIORITY_REMINDER') {
+          destChat.lastMessage = notification.content;
+          destChat.unreadCount = Math.max(destChat.unreadCount ?? 0, 1);
         } else if (notification.type === 'IMAGE') {
           destChat.lastMessage = 'Attachment';
+          destChat.unreadCount = (destChat.unreadCount ?? 0) + 1;
         }
         destChat.lastMessageTime = new Date().toString();
-        destChat.unreadCount! += 1;
-      } else if (notification.type === 'MESSAGE') {
+        this.chats = [destChat, ...this.chats.filter(c => c.id !== destChat.id)];
+      } else if (notification.type === 'MESSAGE' || notification.type === 'PRIORITY_REMINDER') {
         const newChat: ChatResponse = {
           id: notification.chatId,
           senderId: notification.senderId,
@@ -253,6 +285,18 @@ export class MainComponent implements OnInit, OnDestroy, AfterViewChecked {
         };
         this.chats.unshift(newChat);
       }
+    }
+  }
+
+  private markPriorityChat(chatId: string | undefined) {
+    if (chatId && !this.priorityChatIds.includes(chatId)) {
+      this.priorityChatIds = [...this.priorityChatIds, chatId];
+    }
+  }
+
+  private clearPriorityChat(chatId: string | undefined) {
+    if (chatId && this.priorityChatIds.includes(chatId)) {
+      this.priorityChatIds = this.priorityChatIds.filter(id => id !== chatId);
     }
   }
 
