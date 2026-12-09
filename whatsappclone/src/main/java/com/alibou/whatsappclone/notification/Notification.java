@@ -1,6 +1,7 @@
 package com.alibou.whatsappclone.notification;
 
 import com.alibou.whatsappclone.message.MessageType;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -22,6 +23,7 @@ public class Notification {
     private MessageType messageType;
     private NotificationType type;
     private byte[] media;
+    @JsonProperty("isPriority")
     private boolean isPriority;
     private Integer reminderIteration;
 }

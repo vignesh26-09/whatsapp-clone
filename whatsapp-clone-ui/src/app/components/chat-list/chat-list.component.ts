@@ -17,6 +17,7 @@ import {MessageService} from '../../services/services/message.service';
 })
 export class ChatListComponent {
   chats: InputSignal<ChatResponse[]> = input<ChatResponse[]>([]);
+  priorityChatIds: InputSignal<Array<string>> = input<Array<string>>([]);
   searchNewContact = false;
   contacts: Array<UserResponse> = [];
   chatSelected = output<ChatResponse>();
@@ -62,6 +63,10 @@ export class ChatListComponent {
 
   chatClicked(chat: ChatResponse) {
     this.chatSelected.emit(chat);
+  }
+
+  isPriorityChat(chatId: string | undefined): boolean {
+    return !!chatId && this.priorityChatIds().includes(chatId);
   }
 
   wrapMessage(lastMessage: string | undefined): string {

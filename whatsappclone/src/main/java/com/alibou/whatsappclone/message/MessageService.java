@@ -30,6 +30,7 @@ public class MessageService {
     private final FileService fileService;
     private final MessageReminderRepository reminderRepository;
 
+    @Transactional
     public void saveMessage(MessageRequest messageRequest) {
         Chat chat = chatRepository.findById(messageRequest.getChatId())
                 .orElseThrow(() -> new EntityNotFoundException("Chat not found"));
@@ -42,15 +43,18 @@ public class MessageService {
         message.setType(messageRequest.getType());
         message.setState(MessageState.SENT);
         message.setPriority(messageRequest.isPriority());
-        message.setReminderIntervalMinutes(messageRequest.getReminderIntervalMinutes());
-        message.setReminderMaxRepeats(messageRequest.getReminderMaxRepeats());
 
-        messageRepository.save(message);
-
-        if (message.isPriority() && message.getReminderMaxRepeats() != null && message.getReminderMaxRepeats() > 0) {
-            int interval = (message.getReminderIntervalMinutes() != null && message.getReminderIntervalMinutes() > 0)
-                    ? message.getReminderIntervalMinutes()
+        if (messageRequest.isPriority()) {
+            int interval = (messageRequest.getReminderIntervalMinutes() != null && messageRequest.getReminderIntervalMinutes() > 0)
+                    ? Math.min(messageRequest.getReminderIntervalMinutes(), 1440)
                     : 30;
+            int maxRepeats = (messageRequest.getReminderMaxRepeats() != null && messageRequest.getReminderMaxRepeats() > 0)
+                    ? Math.min(messageRequest.getReminderMaxRepeats(), 20)
+                    : 5;
+
+            message.setReminderIntervalMinutes(interval);
+            message.setReminderMaxRepeats(maxRepeats);
+            messageRepository.save(message);
 
             MessageReminder reminder = MessageReminder.builder()
                     .messageId(message.getId())
@@ -58,13 +62,17 @@ public class MessageService {
                     .receiverId(message.getReceiverId())
                     .chatId(chat.getId())
                     .intervalMinutes(interval)
-                    .remainingRepeats(message.getReminderMaxRepeats())
+                    .remainingRepeats(maxRepeats)
                     .totalIterationsSent(0)
                     .nextRunAt(LocalDateTime.now().plusMinutes(interval))
                     .active(true)
                     .build();
 
             reminderRepository.save(reminder);
+        } else {
+            message.setReminderIntervalMinutes(null);
+            message.setReminderMaxRepeats(null);
+            messageRepository.save(message);
         }
 
         Notification notification = Notification.builder()

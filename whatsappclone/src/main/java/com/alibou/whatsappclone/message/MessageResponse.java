@@ -1,5 +1,6 @@
 package com.alibou.whatsappclone.message;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,6 +24,7 @@ public class MessageResponse {
     private String receiverId;
     private LocalDateTime createdAt;
     private byte[] media;
+    @JsonProperty("isPriority")
     private boolean isPriority;
     private Integer reminderIntervalMinutes;
     private Integer reminderMaxRepeats;

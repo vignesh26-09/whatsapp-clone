@@ -49,10 +49,12 @@ public class MessageReminderScheduler {
             Chat chat = chatRepository.findById(reminder.getChatId()).orElse(null);
             String chatName = chat != null ? chat.getTargetChatName(reminder.getSenderId()) : "Important Message";
 
+            String baseContent = message.getContent() != null ? message.getContent() : "Attachment";
+
             Notification reminderNotification = Notification.builder()
                     .chatId(reminder.getChatId())
                     .messageType(message.getType())
-                    .content("[Reminder " + iteration + "] " + message.getContent())
+                    .content("[Reminder " + iteration + "] " + baseContent)
                     .senderId(reminder.getSenderId())
                     .receiverId(reminder.getReceiverId())
                     .type(NotificationType.PRIORITY_REMINDER)

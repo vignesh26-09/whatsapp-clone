@@ -15,6 +15,7 @@
       <div class="col-3 overflow-x-scroll">
         <app-chat-list
           [chats]="chats"
+          [priorityChatIds]="priorityChatIds"
           (chatSelected)="chatSelected($event)"
         ></app-chat-list>
       </div>
@@ -106,15 +107,15 @@
                     <div class="d-flex align-items-center gap-2">
                       <label class="mb-0 small">Every:</label>
                       <select class="form-select form-select-sm" [(ngModel)]="reminderIntervalMinutes" style="width: auto;">
-                        <option [value]="15">15 min</option>
-                        <option [value]="30">30 min</option>
-                        <option [value]="60">1 hour</option>
+                        <option [ngValue]="15">15 min</option>
+                        <option [ngValue]="30">30 min</option>
+                        <option [ngValue]="60">1 hour</option>
                       </select>
                       <label class="mb-0 small ms-2">Repeats:</label>
                       <select class="form-select form-select-sm" [(ngModel)]="reminderMaxRepeats" style="width: auto;">
-                        <option [value]="3">3 times</option>
-                        <option [value]="5">5 times</option>
-                        <option [value]="10">10 times</option>
+                        <option [ngValue]="3">3 times</option>
+                        <option [ngValue]="5">5 times</option>
+                        <option [ngValue]="10">10 times</option>
                       </select>
                     </div>
                   }
